@@ -2,6 +2,13 @@
 
 ASU MSAIB capstone. An n8n research agent that finds Florida and Georgia insurance-defense law firms, reads their websites, checks public records, scores each firm against the sponsor's acquisition criteria, and writes everything to Google Sheets for a person to review. The output is research for a human reviewer. It does not decide to pursue any firm.
 
+## My Role & Contributions
+
+This project was developed as part of a graduate capstone team at Arizona State University. My contributions included workflow testing and evaluation, human-review guardrails, Google Sheets reporting, dashboard development, and project presentation.
+
+I also tested the workflow against baseline and challenge cases, helped improve the Human Review logic for uncertain results, and contributed to the project's dashboard and final presentation.
+
+
 **Live dashboard:** https://truegrit-dashboard-devkb11-1823.vercel.app
 
 ## How it works
