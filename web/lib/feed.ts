@@ -274,7 +274,7 @@ function summarize(j: Joined): FirmSummary {
   const queuedFit = R ? asFit(str(R.final_fit)) : null;
   // Enrichment workflow columns (attorney_count_*, revenue_*) win over the discovery workflow's rough values.
   const label = str(L.attorney_count_status);
-  const attorneys = num(L.attorney_count_validated) ?? num(L.attorney_count);
+  const attorneys = num(L.verified_attorney_count) ?? num(L.attorney_count_validated) ?? num(L.attorney_count);
   const revenue = str(L.revenue_range_display) ?? str(L.revenue_estimate) ?? str(L.revenue);
   const revenueBasis = str(L.revenue_basis);
 
