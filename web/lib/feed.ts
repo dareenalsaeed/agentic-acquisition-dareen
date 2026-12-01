@@ -489,7 +489,9 @@ function detail(j: Joined, s: FirmSummary, evidence: Evidence[]): FirmDetail {
 // ---- public API -------------------------------------------------------------------
 
 export async function getWorkspaceData(): Promise<WorkspaceData> {
-  return derive(await getRaw()).data;
+  const data = derive(await getRaw()).data;
+  // Once live research exists, the fictional demo-mode firms are left out entirely.
+  return data.firms.some((f) => !f.sample) ? { ...data, firms: data.firms.filter((f) => !f.sample) } : data;
 }
 
 export async function getFirmDetail(id: string): Promise<FirmDetail | null> {

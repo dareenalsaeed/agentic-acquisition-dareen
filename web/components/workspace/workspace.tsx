@@ -363,8 +363,9 @@ function Overview({
   onLookup: () => void;
 }) {
   const t = data.config.thresholds ?? {};
-  const fl = live.filter((f) => f.state === "FL").length;
-  const ga = live.filter((f) => f.state === "GA").length;
+  const byState = Object.entries(
+    live.reduce<Record<string, number>>((m, f) => ((m[f.state] = (m[f.state] ?? 0) + 1), m), {}),
+  ).sort((a, b) => b[1] - a[1]);
   const strong = live.filter((f) => f.fit === "High Fit" || f.fit === "Moderate Fit");
   const awaiting = live.filter((f) => f.stage === "Needs review").length;
   const sourced = live.filter((f) => f.hasSourcedEvidence).length;
@@ -393,7 +394,7 @@ function Overview({
           <h1>Insurance-defense firms, ranked by fit</h1>
           <p className="desc">
             {firstName(profile.name)}&apos;s view{profile.role ? ` for ${profile.role}` : ""}: every firm the research
-            workflow has screened in Florida and Georgia, with the evidence behind each score.
+            workflow has screened across the Southeast, with the evidence behind each score.
           </p>
           <p className="matched">
             <b>Matched on:</b> {matched.join(" · ") || "all firms"}
@@ -423,7 +424,7 @@ function Overview({
           <div className="value">{live.length}</div>
           <div className="caption">
             <span className="dot ok" aria-hidden />
-            {fl} in Florida · {ga} in Georgia, across {data.runs.filter((r) => r.dataMode === "LIVE").length} live runs
+            {byState.map(([s, n]) => `${n} in ${s}`).join(" · ")}, across {data.runs.filter((r) => r.dataMode === "LIVE").length} live runs
           </div>
         </div>
         <div className="metric">

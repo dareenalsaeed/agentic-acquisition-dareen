@@ -8,6 +8,9 @@ export const ROLES = ["TrueGrit Capital", "VIMANA", "Capstone team", "Other revi
 export const STATE_OPTIONS = [
   { code: "FL", label: "Florida" },
   { code: "GA", label: "Georgia" },
+  { code: "NC", label: "North Carolina" },
+  { code: "SC", label: "South Carolina" },
+  { code: "VA", label: "Virginia" },
 ];
 
 export const CATEGORIES: { label: string; re: RegExp }[] = [
