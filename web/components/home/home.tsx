@@ -1,12 +1,12 @@
 "use client";
 
 // Home page, in the editorial rhythm: hero → the problem → how it works (diagram)
-// → the workspace (deep stage demo) → data layers → human in the loop (index)
+// → data layers → human in the loop (index)
 // → common questions → closing call to action.
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { SiteFooter, SiteHeader } from "../site-chrome";
-import { Label, Monogram, Reveal, ScoreBar } from "../ui";
+import { Label, Reveal } from "../ui";
 import { PlaybackControls, useDemo } from "./demo";
 
 export function Home() {
@@ -17,7 +17,6 @@ export function Home() {
         <Hero />
         <Problem />
         <HowItWorks />
-        <WorkspaceDemo />
         <DataLayers />
         <HumanInTheLoop />
         <Questions />
@@ -43,7 +42,7 @@ function Hero() {
           you can check.
         </h1>
         <p className="lead" {...rise(2)}>
-          An AI research agent finds Florida and Georgia insurance-defense firms, reads their websites, checks public records
+          An AI research agent finds insurance-defense firms across Florida, Georgia, the Carolinas and Virginia, reads their websites, checks public records
           and scores each one against TrueGrit&apos;s criteria. Your team reviews every result.
         </p>
         <div className="hero-actions" {...rise(3)}>
@@ -108,7 +107,7 @@ const STEPS = [
   {
     title: "Discover",
     short: "Maps, Sunbiz, USAspending",
-    text: "Search Google Maps across ten Florida and Georgia cities, add Florida's Sunbiz registry and USAspending.gov, then drop duplicates and firms already on file.",
+    text: "Search Google Maps across target cities in five Southeast states, add Florida's Sunbiz registry and USAspending.gov, then drop duplicates and firms already on file.",
   },
   {
     title: "Read and classify",
@@ -211,254 +210,6 @@ function HowItWorks() {
   );
 }
 
-const RANKED = [
-  { id: "gulfcoastdefense.example", name: "Gulf Coast Insurance Defense Group", score: 97, fit: "High", stage: "Needs review" },
-  { id: "peachtreecoverage.example", name: "Peachtree Coverage & Litigation", score: 91, fit: "High", stage: "Investigate further" },
-  { id: "savannahwcdefense.example", name: "Savannah Workers' Comp Defense", score: 85, fit: "Moderate", stage: "Needs review" },
-  { id: "tampabaycasualty.example", name: "Tampa Bay Casualty Counsel", score: 64, fit: "Moderate", stage: "Needs more evidence" },
-];
-
-const SCENARIOS = [
-  { title: "Rank the firms", frames: 5 },
-  { title: "Open a firm file", frames: 5 },
-  { title: "Record a decision", frames: 4 },
-];
-const STARTS = SCENARIOS.map((_, i) => SCENARIOS.slice(0, i).reduce((n, s) => n + s.frames, 0));
-const TOTAL = SCENARIOS.reduce((n, s) => n + s.frames, 0);
-
-function WorkspaceDemo() {
-  const [demoRef, demo] = useDemo(TOTAL, (s) => (STARTS.includes(s + 1) ? 2200 : 950));
-  const scenario = STARTS.reduce((at, start, i) => (demo.step >= start ? i : at), 0);
-  const frame = demo.step - STARTS[scenario]!;
-  const pick = (i: number) => demo.jump(demo.playing ? STARTS[i]! : STARTS[i]! + SCENARIOS[i]!.frames - 1, demo.playing);
-
-  return (
-    <section className="section centered" id="workspace" aria-labelledby="ws-title">
-      <div className="wrap">
-        <Reveal>
-          <Label>The workspace</Label>
-          <h2 id="ws-title" className="h2">
-            Every firm, ranked
-            <br />
-            with its evidence.
-          </h2>
-          <p className="lead">
-            Search and filter every screened firm, open a firm file to see the score and each sourced claim, and record a
-            decision your whole team can see.
-          </p>
-          <Link href="/app" className="text-link">
-            Open the workspace <span className="glyph" aria-hidden>→</span>
-          </Link>
-        </Reveal>
-
-        <Reveal i={1} className="stage-band on-stage">
-          <div className="stage-frame" ref={demoRef}>
-            <div className="stage-side">
-              <Label>Scenarios</Label>
-              <div className="stage-tabs" role="tablist" aria-label="Workspace scenarios">
-                {SCENARIOS.map((s, i) => (
-                  <button
-                    key={s.title}
-                    type="button"
-                    role="tab"
-                    id={`scn-${i}`}
-                    aria-selected={scenario === i}
-                    aria-controls="scn-panel"
-                    tabIndex={scenario === i ? 0 : -1}
-                    className="stage-tab"
-                    onClick={() => pick(i)}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowDown" || e.key === "ArrowRight") {
-                        e.preventDefault();
-                        const n = (i + 1) % SCENARIOS.length;
-                        pick(n);
-                        document.getElementById(`scn-${n}`)?.focus();
-                      }
-                      if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
-                        e.preventDefault();
-                        const n = (i + SCENARIOS.length - 1) % SCENARIOS.length;
-                        pick(n);
-                        document.getElementById(`scn-${n}`)?.focus();
-                      }
-                    }}
-                  >
-                    <span className="n">{String(i + 1).padStart(2, "0")}</span>
-                    <span>{s.title}</span>
-                    <span className="arrow" aria-hidden>
-                      →
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <p className="stage-note">Fictional firms and figures. The real workspace reads the TrueGrit research sheet.</p>
-              <PlaybackControls demo={demo} name="workspace demonstration" />
-            </div>
-
-            <div className="mock" id="scn-panel" role="tabpanel" aria-labelledby={`scn-${scenario}`}>
-              {scenario === 0 && <RankMock frame={frame} />}
-              {scenario === 1 && <FileMock frame={frame} />}
-              {scenario === 2 && <DecideMock frame={frame} />}
-            </div>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
-function MockTop({ path, title, status }: { path: string; title: string; status: string }) {
-  return (
-    <div className="mock-top">
-      <span className="t">
-        <span>{path} / </span>
-        {title}
-      </span>
-      <span className="status-line">
-        <span className="dot ok" aria-hidden /> {status}
-      </span>
-    </div>
-  );
-}
-
-function RankMock({ frame }: { frame: number }) {
-  return (
-    <>
-      <MockTop path="Workspace" title="Ranked firms" status="Sheet connected" />
-      <div className="mock-body">
-        <h4>Insurance-defense firms, ranked by fit</h4>
-        <div className="facts-row">
-          <div>
-            <small>Firms researched</small>
-            <b>48</b>
-          </div>
-          <div>
-            <small>High or moderate fit</small>
-            <b>9</b>
-          </div>
-          <div>
-            <small>Awaiting review</small>
-            <b className="review">6</b>
-          </div>
-        </div>
-        <div className="mock-table" role="table" aria-label="Ranked firms (fictional)">
-          <div className="mock-row head" role="row">
-            <span role="columnheader">Firm</span>
-            <span role="columnheader">Fit score</span>
-            <span role="columnheader">Stage</span>
-          </div>
-          {RANKED.slice(0, frame).map((r) => (
-            <div key={r.id} className="mock-row arrive" role="row">
-              <span className="who" role="cell">
-                <Monogram name={r.name} />
-                <span>{r.name}</span>
-              </span>
-              <span role="cell">
-                <span className="pct">
-                  {r.score}% <span className={`fit fit-${r.fit.toLowerCase()}`}>{r.fit}</span>
-                </span>
-                <ScoreBar value={r.score} />
-              </span>
-              <span role="cell" className="muted-note">
-                {r.stage}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="mock-foot">
-        <span className="dot warn" aria-hidden /> Sample records: fictional firms from the workflow&apos;s demo mode
-      </div>
-    </>
-  );
-}
-
-const FACTORS = [
-  { label: "Insurance-defense focus", points: 27, max: 30 },
-  { label: "Firm size in the 10–400 band", points: 18, max: 20 },
-  { label: "Carrier relationships", points: 14, max: 20 },
-];
-
-function FileMock({ frame }: { frame: number }) {
-  return (
-    <>
-      <MockTop path="Firm file" title="Gulf Coast Insurance Defense Group" status="Evidence linked" />
-      <div className="mock-body">
-        <h4>Gulf Coast Insurance Defense Group</h4>
-        <p>Tampa, FL · gulfcoastdefense.example</p>
-        <div className="facts-row">
-          <div>
-            <small>Attorney count</small>
-            <b className="verified">42 ✓</b>
-          </div>
-          <div>
-            <small>Est. revenue</small>
-            <b className="review">$12.6M – $21.0M</b>
-          </div>
-          <div>
-            <small>Entity status</small>
-            <b className="verified">Active ✓</b>
-          </div>
-        </div>
-        <div className="mock-factors">
-          {FACTORS.slice(0, frame).map((f) => (
-            <div key={f.label} className="mock-factor arrive">
-              <span>{f.label}</span>
-              <span className="v">
-                {f.points}/{f.max}
-              </span>
-              <ScoreBar value={(f.points / f.max) * 100} />
-            </div>
-          ))}
-        </div>
-        {frame >= 4 && (
-          <p className="arrive" style={{ marginTop: 14, fontSize: 13, color: "var(--ink)" }}>
-            Panel counsel for three national carriers<span className="cite">1</span>, with 42 attorneys on the firm&apos;s people
-            page<span className="cite">2</span>.
-          </p>
-        )}
-      </div>
-      <div className="mock-foot">
-        <span className="dot ok" aria-hidden /> Every claim links to the page or record it came from
-      </div>
-    </>
-  );
-}
-
-const DECISIONS = ["Investigate further", "Needs more evidence", "Not a fit", "Data corrected"];
-
-function DecideMock({ frame }: { frame: number }) {
-  return (
-    <>
-      <MockTop path="Firm file" title="Human review" status="Signed in this browser" />
-      <div className="mock-body">
-        <h4>Record a decision</h4>
-        <p>Check the evidence, correct anything wrong, and give your reasoning.</p>
-        <div className="mock-decisions">
-          {DECISIONS.map((d, i) => (
-            <span key={d} className={frame >= 1 && i === 0 ? "on" : undefined}>
-              {d}
-              {frame >= 1 && i === 0 ? " ✓" : ""}
-            </span>
-          ))}
-        </div>
-        {frame >= 2 && (
-          <p className="bubble arrive">
-            Carrier panel list matches the website. Confirm the attorney count against the Florida Bar before any outreach.
-          </p>
-        )}
-        {frame >= 3 && (
-          <p className="mock-confirm arrive">
-            <span aria-hidden>✓</span> Saved to the Review_Queue sheet at 10:42
-          </p>
-        )}
-      </div>
-      <div className="mock-foot">
-        <span className="dot ok" aria-hidden /> A person makes every call
-      </div>
-    </>
-  );
-}
-
 function DataLayers() {
   return (
     <section className="section split-section" id="data" aria-labelledby="data-title" style={{ borderBottom: "1px solid var(--line)" }}>
@@ -532,11 +283,21 @@ function DataLayers() {
             </li>
             <li>
               <span className="key">
-                <span className="index">03</span>Planned
+                <span className="index">03</span>Validation layer
               </span>
               <div>
-                <h3>Defense-bar directories</h3>
-                <p>Seed discovery from FDLA, GDLA, DRI and CLM member lists, where insurance-defense firms gather.</p>
+                <h3>Attorney counts and revenue, checked</h3>
+                <p>
+                  Each firm&apos;s attorney roster is matched against Bar records and lawyer directories and labelled Verified,
+                  Partially verified, Estimated or Missing. Revenue is modeled as a low, base and high range from that count.
+                </p>
+                <div className="chips">
+                  {["Firm attorney rosters", "State Bar records", "Avvo, Martindale, Justia", "Reviewer overrides"].map((x) => (
+                    <span key={x} className="chip-tag">
+                      {x}
+                    </span>
+                  ))}
+                </div>
               </div>
             </li>
           </ol>
@@ -616,7 +377,7 @@ const FAQ = [
   },
   {
     q: "Where does the data come from?",
-    a: "Google Maps listings (through SerpApi and Apify), each firm's own website, Florida's Sunbiz registry and USAspending.gov. Every verified claim links to the page or record it came from.",
+    a: "Google Maps listings (through SerpApi and Apify), each firm's own website and attorney roster, lawyer directories, state Bar records, Florida's Sunbiz registry and USAspending.gov. Every verified claim links to the page or record it came from.",
   },
   {
     q: "What happens when information is missing?",
@@ -624,11 +385,11 @@ const FAQ = [
   },
   {
     q: "How are attorney counts and revenue worked out?",
-    a: "Attorney counts come from firm websites and Bar records and are tagged Verified, Estimated or Missing. Revenue is modeled as attorneys × $300k–$500k, the sponsor's rule of thumb, unless a source reports it.",
+    a: "Attorneys are counted name by name from the firm's roster, then checked against Bar records and lawyer directories. Each count is labelled Verified (two sources agree), Partially verified (one reliable source), Estimated or Missing. Revenue is modeled as attorneys × revenue per attorney ($225K / $325K / $450K for insurance-defense firms), shown as a low–high range next to the sponsor's $300K–$500K rule of thumb, unless a source reports revenue directly.",
   },
   {
     q: "Why do so few strong fits appear in each run?",
-    a: "Google Maps returns mostly plaintiff personal-injury firms, and plaintiff or criminal firms are rated Low whatever their score. Defense-bar directories are planned as a better starting list.",
+    a: "Google Maps returns mostly plaintiff personal-injury firms, and plaintiff or criminal firms are rated Low whatever their score. That is why the agent screens hundreds of firms to surface a short list worth a reviewer's time.",
   },
 ];
 
@@ -671,8 +432,7 @@ function Closing() {
             and review the shortlist.
           </h2>
           <p className="lead">
-            An ASU MSAIB capstone with TrueGrit Capital and VIMANA. Fit weights are provisional until the sponsors confirm a
-            rubric.
+            Built with TrueGrit Capital and VIMANA. Scoring follows sponsor criteria v2.3.
           </p>
         </Reveal>
         <Reveal i={1} className="cta">

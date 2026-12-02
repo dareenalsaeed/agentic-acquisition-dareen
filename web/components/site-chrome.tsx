@@ -128,7 +128,6 @@ export function SiteHeader() {
         <Menu
           links={[
             ...NAV.map((n) => ({ ...n, mobileOnly: true })),
-            { href: "/#workspace", label: "Workspace preview" },
             { href: "/app/data", label: "Data explorer" },
           ]}
         />

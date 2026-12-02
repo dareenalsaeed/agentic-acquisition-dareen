@@ -489,7 +489,9 @@ function detail(j: Joined, s: FirmSummary, evidence: Evidence[]): FirmDetail {
 // ---- public API -------------------------------------------------------------------
 
 export async function getWorkspaceData(): Promise<WorkspaceData> {
-  return derive(await getRaw()).data;
+  const data = derive(await getRaw()).data;
+  // Once live research exists, the fictional demo-mode firms are left out entirely.
+  return data.firms.some((f) => !f.sample) ? { ...data, firms: data.firms.filter((f) => !f.sample) } : data;
 }
 
 export async function getFirmDetail(id: string): Promise<FirmDetail | null> {
@@ -529,6 +531,44 @@ export async function searchEvidence(opts: {
 }
 
 /** Sends a decision to the n8n review endpoint, then records it in the cached feed so it shows at once. */
+export interface ResearchInput {
+  mode: "area" | "firm";
+  state: string;
+  city?: string;
+  query?: string;
+  name?: string;
+  user?: string;
+}
+
+/** Starts an on-demand search in n8n (discovery, then attorney count and revenue). Returns once n8n accepts it. */
+export async function startResearch(input: ResearchInput): Promise<{ startedAt: string; label: string }> {
+  const { base, key } = settings();
+  let res: Response;
+  try {
+    res = await fetch(`${base}/truegrit-research`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({
+        key,
+        mode: input.mode,
+        state: input.state,
+        city: input.city ?? "",
+        queries: input.query ? [input.query] : [],
+        name: input.name ?? "",
+        user: input.user ?? "",
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new FeedError("upstream", "The n8n search service did not answer.");
+  }
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; started_at?: string; label?: string };
+  if (!res.ok || !body.ok) throw new FeedError("upstream", body.error || `The n8n search service answered ${res.status}.`);
+  // The next feed read should show the new firms as soon as they land.
+  cache = null;
+  return { startedAt: body.started_at ?? new Date().toISOString(), label: body.label ?? "" };
+}
+
 export async function saveReview(input: ReviewInput): Promise<void> {
   const { base, key } = settings();
   let res: Response;

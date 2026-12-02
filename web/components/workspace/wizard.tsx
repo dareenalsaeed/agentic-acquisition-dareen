@@ -64,7 +64,7 @@ export function Wizard({
     {
       eyebrow: "Geography",
       question: `Which states should ${name === "you" ? "your" : name + "'s"} view focus on?`,
-      hint: "The research covers Florida and Georgia. Pick one or both.",
+      hint: "The research covers Florida, Georgia, the Carolinas and Virginia. Pick any.",
       valid: p.states.length > 0,
     },
     {

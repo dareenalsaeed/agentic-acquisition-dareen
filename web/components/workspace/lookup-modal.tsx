@@ -12,10 +12,12 @@ import { useFocusTrap } from "../use-focus-trap";
 export function LookupModal({
   firms,
   onFound,
+  onResearch,
   onClose,
 }: {
   firms: () => Promise<FirmSummary[]>;
   onFound: (f: FirmSummary) => void;
+  onResearch: (name: string) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -69,8 +71,10 @@ export function LookupModal({
             <div className="alert" role="alert">
               <CircleAlert size={15} strokeWidth={1.5} />
               <span>
-                No researched firm matches “{miss}”. Firms appear here once the n8n workflow finds them. To include a firm,
-                add its city or a matching search phrase to the workflow&apos;s Run Configuration.
+                No researched firm matches “{miss}”.{" "}
+                <button type="button" className="text-link small" onClick={() => onResearch(miss)}>
+                  Research this firm now ↗
+                </button>
               </span>
             </div>
           )}
