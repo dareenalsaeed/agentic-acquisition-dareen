@@ -97,12 +97,8 @@ export function FirmTable({
     return () => clearTimeout(t);
   }, []);
   const stateOptions = useMemo(() => [...new Set(firms.map((f) => f.state).filter(Boolean))].sort(), [firms]);
-  const states = useMemo(() => profile?.states ?? [], [profile]);
-
-  const base = useMemo(
-    () => firms.filter((f) => !(hideSample && f.sample) && (!states.length || states.includes(f.state) || pinned.includes(f.id))),
-    [firms, hideSample, states, pinned],
-  );
+  // Every researched state is shown; the profile's states no longer hide firms. Use the State filter to narrow.
+  const base = useMemo(() => firms.filter((f) => !(hideSample && f.sample)), [firms, hideSample]);
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -213,15 +209,15 @@ export function FirmTable({
           className="chip"
           aria-pressed={more || advancedActive}
           aria-expanded={more}
-          aria-controls="size-revenue-filters"
+          aria-controls="table-filters"
           onClick={() => setMore(!more)}
         >
-          <SlidersHorizontal size={13} strokeWidth={1.5} aria-hidden /> Size &amp; revenue{advancedActive ? " · on" : ""}
+          <SlidersHorizontal size={13} strokeWidth={1.5} aria-hidden /> Filter{advancedActive ? " · on" : ""}
         </button>
       </div>
 
       {more && (
-        <div className="filter-row wrap-row" id="size-revenue-filters" role="group" aria-label="Size and revenue filters">
+        <div className="filter-row wrap-row" id="table-filters" role="group" aria-label="Filters">
           <label className="toggle first">
             State
             <select className="select" value={state} onChange={(e) => setState(e.target.value)}>
