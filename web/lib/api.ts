@@ -83,6 +83,52 @@ export async function submitReview(input: ReviewInput): Promise<void> {
   saveProfile({ ...(getProfile() ?? emptyProfile()), name: input.reviewer });
 }
 
+export interface SearchRequest {
+  mode: "area" | "firm";
+  state: string;
+  city?: string;
+  query?: string;
+  name?: string;
+  user?: string;
+}
+
+export interface PendingSearch {
+  label: string;
+  startedAt: string;
+}
+
+/** Starts an on-demand search in n8n and remembers it in this browser so the workspace can show it as running. */
+export async function startSearch(input: SearchRequest): Promise<PendingSearch> {
+  let res: Response;
+  try {
+    res = await fetch("/api/research", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    throw new ApiError("Could not reach the server. Check your connection and try again.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError((body && body.error) || `The server answered ${res.status}.`);
+  const label =
+    (body && body.label) ||
+    (input.mode === "firm" ? `${input.name} (${input.state})` : `${input.query} in ${input.city}, ${input.state}`);
+  const pending: PendingSearch = { label, startedAt: (body && body.startedAt) || new Date().toISOString() };
+  write(KEYS.searches, [pending, ...getPendingSearches()].slice(0, 10));
+  return pending;
+}
+
+/** Searches started in this browser during the last 2 hours. */
+export function getPendingSearches(): PendingSearch[] {
+  const cutoff = Date.now() - 2 * 60 * 60_000;
+  return read<PendingSearch[]>(KEYS.searches, []).filter((s) => Date.parse(s.startedAt) > cutoff);
+}
+
+export function clearPendingSearches(): void {
+  write(KEYS.searches, []);
+}
+
 // ---- per-browser state ------------------------------------------------------
 
 const KEYS = {
@@ -90,6 +136,7 @@ const KEYS = {
   saved: "aai.saved",
   reviews: "aai.reviews",
   tour: "aai.tourSeen",
+  searches: "aai.searches",
 };
 
 function read<T>(key: string, fallback: T): T {

@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  clearPendingSearches,
+  getPendingSearches,
   getProfile,
   getSavedIds,
   getWorkspace,
@@ -14,6 +16,7 @@ import {
   saveProfile,
   setSaved as storeSaved,
   tourSeen,
+  type PendingSearch,
   type Profile,
 } from "@/lib/api";
 import { date, initials, plural } from "@/lib/format";
@@ -25,6 +28,7 @@ import { Menu, ThemeSwitch } from "../site-chrome";
 import { DataBadge, Label, PathLabel, Wordmark } from "../ui";
 import { FirmTable } from "./firm-table";
 import { LookupModal } from "./lookup-modal";
+import { SearchModal, type SearchMode } from "./search-modal";
 import { OutcomesView, PipelineView, ProfileView, ViewHead } from "./views";
 import { Wizard, type WizardMode } from "./wizard";
 
@@ -63,6 +67,8 @@ function WorkspaceInner() {
   const [wizard, setWizard] = useState<WizardMode | null>(null);
   const [tourIndex, setTourIndex] = useState<number | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
+  const [search, setSearch] = useState<{ mode: SearchMode; name: string } | null>(null);
+  const [pending, setPending] = useState<PendingSearch[]>([]);
   const [pinned, setPinned] = useState<string[]>([]);
   const [ready, setReady] = useState<Promise<WorkspaceData> | null>(null);
 
@@ -80,6 +86,7 @@ function WorkspaceInner() {
     /* eslint-disable react-hooks/set-state-in-effect */
     setProfile(p);
     setSavedIds(getSavedIds());
+    setPending(getPendingSearches());
     setView(viewFromHash());
     setMounted(true);
     const tour = new URLSearchParams(window.location.search).get("tour");
@@ -164,7 +171,11 @@ function WorkspaceInner() {
     profile: null,
   };
   const viewLabel = VIEWS.find((v) => v.id === view)!.label;
-  const dialogOpen = Boolean(wizard || lookupOpen || tourIndex !== null);
+  const dialogOpen = Boolean(wizard || lookupOpen || search || tourIndex !== null);
+  // A search counts as finished once a workflow run has logged after it started.
+  const lastRunAt = data?.runs.reduce((m, r) => Math.max(m, r.finishedAt ? Date.parse(r.finishedAt) : 0), 0) ?? 0;
+  const running = pending.filter((s) => Date.parse(s.startedAt) > lastRunAt);
+  const finished = pending.length > 0 && running.length === 0;
 
   return (
     <div className="app">
@@ -288,6 +299,14 @@ function WorkspaceInner() {
                   onToggleSave={toggleSave}
                   onNewSearch={() => setWizard("new")}
                   onLookup={() => setLookupOpen(true)}
+                  onRunSearch={() => setSearch({ mode: "area", name: "" })}
+                  running={running}
+                  finished={finished}
+                  onRefresh={() => load(true)}
+                  onDismissSearches={() => {
+                    clearPendingSearches();
+                    setPending([]);
+                  }}
                 />
               )}
               {view === "saved" && (
@@ -333,7 +352,22 @@ function WorkspaceInner() {
         <LookupModal
           firms={() => (ready ?? getWorkspace()).then((d) => d.firms)}
           onFound={onFound}
+          onResearch={(name) => {
+            setLookupOpen(false);
+            setSearch({ mode: "firm", name });
+          }}
           onClose={() => setLookupOpen(false)}
+        />
+      )}
+      {search && (
+        <SearchModal
+          initialMode={search.mode}
+          initialName={search.name}
+          onStarted={(s) => {
+            setPending(getPendingSearches());
+            toast(`Search started: ${s.label}.`);
+          }}
+          onClose={() => setSearch(null)}
         />
       )}
       {tourIndex !== null && phase === "ready" && (
@@ -352,6 +386,11 @@ function Overview({
   onToggleSave,
   onNewSearch,
   onLookup,
+  onRunSearch,
+  running,
+  finished,
+  onRefresh,
+  onDismissSearches,
 }: {
   data: WorkspaceData;
   live: FirmSummary[];
@@ -361,6 +400,11 @@ function Overview({
   onToggleSave: (f: FirmSummary) => void;
   onNewSearch: () => void;
   onLookup: () => void;
+  onRunSearch: () => void;
+  running: PendingSearch[];
+  finished: boolean;
+  onRefresh: () => void;
+  onDismissSearches: () => void;
 }) {
   const t = data.config.thresholds ?? {};
   const byState = Object.entries(
@@ -402,13 +446,36 @@ function Overview({
         </div>
         <div className="head-actions">
           <button type="button" className="text-link" onClick={onNewSearch}>
-            New search <span aria-hidden>↗</span>
+            Change focus <span aria-hidden>↗</span>
+          </button>
+          <button type="button" className="button" onClick={onRunSearch}>
+            Run a search <span aria-hidden>↗</span>
           </button>
           <button type="button" className="button" onClick={onLookup} data-tour="lookup">
             Find a firm <span aria-hidden>↗</span>
           </button>
         </div>
       </div>
+
+      {running.length > 0 && (
+        <div className="banner" role="status">
+          <span className="spinner small" aria-hidden />
+          {running.length === 1 ? `Searching: ${running[0]!.label}.` : `${running.length} searches running.`} New firms appear here
+          when the run finishes, usually 10–30 minutes.{" "}
+          <button type="button" className="text-link small" onClick={onRefresh}>
+            Check now ↻
+          </button>
+        </div>
+      )}
+      {finished && (
+        <div className="banner" role="status">
+          <span className="dot ok" aria-hidden />
+          Your search finished and its firms are in the table below.{" "}
+          <button type="button" className="text-link small" onClick={onDismissSearches}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {sampleCount > 0 && live.length !== data.firms.length && (
         <div className="banner">
