@@ -162,6 +162,8 @@ function WorkspaceInner() {
   const phase = !mounted ? "loading" : error && !data ? "error" : !data ? "loading" : !profile ? "setup" : "ready";
   const savedFirms = firms.filter((f) => saved.includes(f.id));
   const awaiting = live.filter((f) => f.stage === "Needs review").length;
+  const screenedOut = live.filter((f) => f.fit === "Low Fit").length;
+  const thin = live.filter((f) => f.fit === "Insufficient Information").length;
   const decided = live.filter((f) => f.decision).length;
   const counts: Record<View, number | null> = {
     overview: live.length,
@@ -412,6 +414,8 @@ function Overview({
   ).sort((a, b) => b[1] - a[1]);
   const strong = live.filter((f) => f.fit === "High Fit" || f.fit === "Moderate Fit");
   const awaiting = live.filter((f) => f.stage === "Needs review").length;
+  const screenedOut = live.filter((f) => f.fit === "Low Fit").length;
+  const thin = live.filter((f) => f.fit === "Insufficient Information").length;
   const sourced = live.filter((f) => f.hasSourcedEvidence).length;
   const lastRun = data.runs[0];
   const top = strong[0];
@@ -496,19 +500,28 @@ function Overview({
         </div>
         <div className="metric">
           <div className="label">High or moderate fit</div>
-          <div className="value">{strong.length}</div>
+          <div className="value">
+            {strong.length}
+            <small>of {live.length}</small>
+          </div>
           <div className="caption">
             <span className="dot ok" aria-hidden />
-            Score ≥ {t.moderate ?? 45} with ≥ {t.min_coverage ?? 40}% of the model backed by evidence. Weights are
-            provisional.
+            Insurance-defense evidence and a score of {t.moderate ?? 45}+.{" "}
+            {awaiting === strong.length
+              ? `All ${awaiting} are waiting for a reviewer's decision.`
+              : `${awaiting} still waiting for a reviewer's decision.`}
           </div>
         </div>
         <div className="metric">
-          <div className="label">Awaiting review</div>
-          <div className="value">{awaiting}</div>
+          <div className="label">Screened out</div>
+          <div className="value">
+            {screenedOut}
+            <small>of {live.length}</small>
+          </div>
           <div className="caption">
             <span className="dot ok" aria-hidden />
-            High or moderate fits queued for a person, with no decision saved yet.
+            Their own websites show plaintiff-side, criminal or non-insurance work. {thin} more need evidence before
+            they can be scored.
           </div>
         </div>
         <div className="metric">
