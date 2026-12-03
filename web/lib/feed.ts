@@ -1,5 +1,6 @@
 // Server-only: reads the n8n research feed, caches it in memory and joins the
 // six Google Sheet tabs into firm records. Never import this from a client component.
+import { unstable_cache } from "next/cache";
 import { after } from "next/server";
 import { asDecision, asFit, fieldLabel, fitRank, isStage, signalKind } from "./fit";
 import type {
@@ -60,14 +61,24 @@ function settings() {
 
 // ---- cache ------------------------------------------------------------------
 
+// Two layers, so a burst of visitors (or many review saves) can't make n8n build the feed many times at once:
+// 1. A shared cache across all server instances (Next.js data cache, 5 minutes, served stale while it refreshes).
+// 2. This instance's memory, plus one in-flight request at a time.
+// On Dec 2 several cold instances each asked n8n for the full feed in the same second and n8n ran out of memory.
 let cache: { raw: RawFeed; at: number } | null = null;
 let inflight: Promise<RawFeed> | null = null;
+/** Size and time of the last feed this instance read (for /api/health; no data). */
+export const feedStats = { bytes: 0, fetchedAt: 0 };
 
 async function fetchFeed(): Promise<RawFeed> {
   const { base, key } = settings();
+  // N8N_FEED_PATH lets a preview point at a test copy of the feed workflow.
+  const path = (process.env.N8N_FEED_PATH || "truegrit-data").replace(/^\/+/, "");
   let res: Response;
   try {
-    res = await fetch(`${base}/truegrit-data?key=${encodeURIComponent(key)}`, {
+    // Key in a header for the hardened n8n check, and in the query for the current one.
+    res = await fetch(`${base}/${path}?key=${encodeURIComponent(key)}`, {
+      headers: { "x-access-key": key },
       cache: "no-store",
       signal: AbortSignal.timeout(60_000),
     });
@@ -76,12 +87,35 @@ async function fetchFeed(): Promise<RawFeed> {
   }
   if (res.status === 401) throw new FeedError("unauthorized", "The n8n data service rejected the access key.");
   if (!res.ok) throw new FeedError("upstream", `The n8n data service answered ${res.status}.`);
-  return (await res.json()) as RawFeed;
+  const text = await res.text();
+  return JSON.parse(text) as RawFeed;
+}
+
+// Shared across instances. Errors are not cached (the function throws), so a failed read is retried next time.
+const sharedFeed = unstable_cache(fetchFeed, ["truegrit-feed-v2"], { revalidate: 300, tags: ["truegrit-feed"] });
+
+// Review decisions saved through this instance, laid over the feed until the sheet catches up (shared copy refreshes every 5 minutes).
+const recentReviews = new Map<string, { at: number; row: Row }>();
+const REVIEW_OVERLAY_MS = 15 * 60_000;
+
+function withRecentReviews(raw: RawFeed): RawFeed {
+  const now = Date.now();
+  for (const [id, r] of recentReviews) if (now - r.at > REVIEW_OVERLAY_MS) recentReviews.delete(id);
+  if (!recentReviews.size) return raw;
+  const review = [...(raw.review ?? [])].map((r) => {
+    const mine = recentReviews.get(String(r.company_id));
+    return mine && String(r.reviewed_at ?? "") < String(mine.row.reviewed_at) ? { ...r, ...mine.row } : r;
+  });
+  for (const [id, mine] of recentReviews) if (!review.some((r) => r.company_id === id)) review.push({ company_id: id, ...mine.row });
+  return { ...raw, review };
 }
 
 function refresh(): Promise<RawFeed> {
-  inflight ??= fetchFeed()
+  inflight ??= sharedFeed()
+    .catch(() => fetchFeed())
     .then((raw) => {
+      feedStats.bytes = JSON.stringify(raw).length;
+      feedStats.fetchedAt = Date.now();
       cache = { raw, at: Date.now() };
       derived = null;
       return raw;
@@ -93,11 +127,11 @@ function refresh(): Promise<RawFeed> {
 }
 
 async function getRaw(): Promise<RawFeed> {
-  if (!cache) return refresh();
+  if (!cache) return withRecentReviews(await refresh());
   if (Date.now() - cache.at > FRESH_MS) {
     after(() => refresh().catch(() => undefined));
   }
-  return cache.raw;
+  return withRecentReviews(cache.raw);
 }
 
 // ---- helpers ----------------------------------------------------------------
@@ -564,8 +598,8 @@ export async function startResearch(input: ResearchInput): Promise<{ startedAt: 
   }
   const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; started_at?: string; label?: string };
   if (!res.ok || !body.ok) throw new FeedError("upstream", body.error || `The n8n search service answered ${res.status}.`);
-  // The next feed read should show the new firms as soon as they land.
-  cache = null;
+  // New firms land over the next several minutes; the feed picks them up on its normal 5-minute refresh.
+  // (Clearing the cache here made every search trigger a full feed rebuild in n8n.)
   return { startedAt: body.started_at ?? new Date().toISOString(), label: body.label ?? "" };
 }
 
@@ -594,19 +628,16 @@ export async function saveReview(input: ReviewInput): Promise<void> {
   const body = (await res.json().catch(() => ({ ok: res.ok }))) as { ok?: boolean; error?: string };
   if (!res.ok || !body.ok) throw new FeedError("upstream", body.error || `The n8n review service answered ${res.status}.`);
 
-  if (cache) {
-    const review = (cache.raw.review ??= []);
-    const reviewedAt = new Date().toISOString();
-    const patch = {
+  recentReviews.set(input.companyId, {
+    at: Date.now(),
+    row: {
+      company_name: input.companyName,
       reviewer_decision: input.decision,
       reviewer_notes: input.notes,
       reviewer_corrections: input.corrections,
       reviewed_by: input.reviewer,
-      reviewed_at: reviewedAt,
-    };
-    const existing = review.filter((r) => r.company_id === input.companyId);
-    if (existing.length) existing.forEach((r) => Object.assign(r, patch));
-    else review.push({ company_id: input.companyId, company_name: input.companyName, ...patch });
-    derived = null;
-  }
+      reviewed_at: new Date().toISOString(),
+    },
+  });
+  derived = null;
 }
